@@ -95,7 +95,15 @@ export default function App() {
       {!run.cls ? (
         <>
           <Creator onPlay={(char) => patch({ char, cls: `${char.name} (${names(char.traits).join(', ')})`,
-            items: startItems(char.traits), hp: PLAYER_HP + fx(char.traits, 'hp') })} />
+            intro: true, items: startItems(char.traits), hp: PLAYER_HP + fx(char.traits, 'hp') })} />
+        </>
+      ) : run.intro ? (
+        <>
+          <h1>A Brasa das Histórias</h1>
+          <p>Na vila de Candeia, ninguém mais sonha. As crianças esqueceram as brincadeiras e os velhos já não lembram os contos.</p>
+          <p>Tudo começou quando um dragão levou a Brasa das Histórias para o alto da Torre de FantasIA, um lugar de salas abandonadas onde quem ficou foi mudado pela magia.</p>
+          <p>Você é {run.char.name}, a última pessoa de Candeia que ainda consegue imaginar. Suba a torre e traga a Brasa de volta, lutando ou convencendo quem estiver no caminho.</p>
+          <button onClick={() => patch({ intro: false })}>Entrar na torre</button>
         </>
       ) : run.reward && !dead ? (
         <>
@@ -106,7 +114,7 @@ export default function App() {
         </>
       ) : dead || won ? (
         <>
-          <h1>{dead ? 'Você caiu na masmorra' : 'Você atravessou a masmorra'}</h1>
+          <h1>{dead ? 'Você caiu na torre' : 'A Brasa voltou para Candeia'}</h1>
           <p>Poupados {run.spared}, abatidos {run.slain}.</p>
           <button onClick={restart}>Nova run</button>
         </>
