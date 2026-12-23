@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import { PLAYER_HP, sanitize, rollD20, isSuccess, points } from './rules'
 import { byName, newOrder } from './monsters'
+import { CLASSES, classBonus, offer, hostility } from './extras'
 import { judge } from './master'
 import { Arena, Dice } from './Arena'
 
 const load = (k, d) => { try { return localStorage.getItem(k) || d } catch { return d } }
 const save = (k, v) => { try { localStorage.setItem(k, v) } catch {} }
 const noHits = { pacifica: 0, ofensiva: 0 }
-const fresh = () => ({ run: { order: newOrder(), i: 0, hp: PLAYER_HP, hits: noHits, history: [], spared: 0, slain: 0 },
+const fresh = () => ({ run: { order: newOrder(), i: 0, hp: PLAYER_HP, hits: noHits, history: [], spared: 0, slain: 0,
+    cls: null, items: [], favors: 0, reward: null },
   verdict: null, result: null })
 const restore = () => {
   try {
     const s = JSON.parse(load('run', ''))
-    if (s.run.order.every(byName)) return s
+    if (s.run.items && s.run.order.every(byName)) return s
   } catch {}
   return fresh()
 }
@@ -35,11 +37,21 @@ export default function App() {
 
   const restart = () => { setGame(fresh()); setAction(''); setError('') }
 
+  const patch = (p) => setGame((g) => ({ ...g, run: { ...g.run, ...p } }))
+
+  function askFavor() {
+    setGame((g) => ({ ...g, run: { ...g.run, favors: g.run.favors - 1 },
+      verdict: { ...g.verdict, bonus: g.verdict.bonus + 5, helped: true } }))
+  }
+
   async function send() {
     setBusy(true); setError('')
     try {
       const { sprite, ...info } = monster
-      const v = sanitize(await judge({ key, model, monster: info, action, history: run.history }))
+      const v = sanitize(await judge({ key, model, monster: info, action, history: run.history,
+        classe: run.cls, inventario: run.items, hostilidade: hostility(run) }))
+      v.bonus += classBonus(run.cls, v.approach)
+      v.difficulty = Math.min(19, v.difficulty + hostility(run))
       setGame((g) => ({ ...g, verdict: { ...v, action }, result: null }))
     } catch (e) { setError(e.message) }
     setBusy(false)
@@ -55,7 +67,9 @@ export default function App() {
     const beaten = hits[verdict.approach] >= (peace ? monster.calm : monster.hp)
     const next = { ...run, hits, hp: ok ? run.hp : run.hp - monster.damage,
       history: [...run.history, { action: verdict.action, ok }] }
-    if (beaten) Object.assign(next, { i: run.i + 1, hits: noHits, history: [],
+    if (beaten) Object.assign(next, {
+      favors: run.favors + (peace ? 1 : 0),
+      reward: run.i + 1 < run.order.length ? offer(run.items) : null, i: run.i + 1, hits: noHits, history: [],
       spared: run.spared + (peace ? 1 : 0), slain: run.slain + (peace ? 0 : 1),
       hp: Math.min(PLAYER_HP, next.hp + (peace ? 6 : 4)) })
     const outcome = beaten ? ` ${monster.name} ${peace ? 'deixa você passar.' : 'foi derrotado.'}` : ''
@@ -74,7 +88,23 @@ export default function App() {
           <p>{result.text}</p>
         </section>
       )}
-      {dead || won ? (
+      {!run.cls ? (
+        <>
+          <h1>Quem é você?</h1>
+          {CLASSES.map((c) => (
+            <button key={c.name} onClick={() => patch({ cls: c.name, items: [c.item] })}>
+              {c.name}: {c.item}, {c.info}
+            </button>
+          ))}
+        </>
+      ) : run.reward && !dead ? (
+        <>
+          <h1>Escolha um item</h1>
+          {run.reward.map((i) => (
+            <button key={i} onClick={() => patch({ items: [...run.items, i], reward: null })}>{i}</button>
+          ))}
+        </>
+      ) : dead || won ? (
         <>
           <h1>{dead ? 'Você caiu na masmorra' : 'Você atravessou a masmorra'}</h1>
           <p>Poupados {run.spared}, abatidos {run.slain}.</p>
@@ -85,6 +115,8 @@ export default function App() {
           <h1>{monster.name}</h1>
           <Arena monster={monster} result={result} />
           <p>{monster.look}</p>
+          <p>{run.cls}. Mochila: {run.items.join(', ')}.</p>
+          {hostility(run) > 0 && <p>Sua fama de matador assusta: dificuldade +{hostility(run)}.</p>}
           {[['Calma', monster.calm, run.hits.pacifica], ['Vida', monster.hp, run.hits.ofensiva]].map(([name, max, got]) => (
             <label key={name}>
               {name} {Math.max(0, max - got)}/{max}
@@ -94,6 +126,8 @@ export default function App() {
           {verdict ? (
             <>
               <p>{verdict.reason}<br />Precisa de {verdict.difficulty}, bônus {verdict.bonus}.</p>
+              {run.favors > 0 && !verdict.helped &&
+                <button onClick={askFavor}>Chamar um aliado poupado (+5), restam {run.favors}</button>}
               <Dice onDone={roll} />
             </>
           ) : (
