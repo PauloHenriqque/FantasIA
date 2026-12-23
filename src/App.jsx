@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { PLAYER_HP, sanitize, rollD20, isSuccess, points } from './rules'
 import { byName, newOrder } from './monsters'
-import { CLASSES, classBonus, offer, hostility } from './extras'
+import { offer, hostility } from './extras'
+import { fx, names, startItems } from './traits'
+import Creator from './Creator'
 import { judge } from './master'
 import { Arena, Dice } from './Arena'
 
@@ -14,7 +16,7 @@ const fresh = () => ({ run: { order: newOrder(), i: 0, hp: PLAYER_HP, hits: noHi
 const restore = () => {
   try {
     const s = JSON.parse(load('run', ''))
-    if (s.run.items && s.run.order.every(byName)) return s
+    if ((!s.run.cls || s.run.char) && s.run.order.every(byName)) return s
   } catch {}
   return fresh()
 }
@@ -32,6 +34,8 @@ export default function App() {
   useEffect(() => save('run', JSON.stringify(game)), [game])
 
   const monster = byName(run.order[run.i])
+  const traits = run.char?.traits || []
+  const maxHp = PLAYER_HP + fx(traits, 'hp')
   const dead = run.hp <= 0
   const won = !monster
 
@@ -50,7 +54,7 @@ export default function App() {
       const { sprite, ...info } = monster
       const v = sanitize(await judge({ key, model, monster: info, action, history: run.history,
         classe: run.cls, inventario: run.items, hostilidade: hostility(run) }))
-      v.bonus += classBonus(run.cls, v.approach)
+      v.bonus += fx(traits, v.approach === 'pacifica' ? 'pac' : 'ofe')
       v.difficulty = Math.min(19, v.difficulty + hostility(run))
       setGame((g) => ({ ...g, verdict: { ...v, action }, result: null }))
     } catch (e) { setError(e.message) }
@@ -65,13 +69,13 @@ export default function App() {
     hits[verdict.approach] += gained
     const peace = verdict.approach === 'pacifica'
     const beaten = hits[verdict.approach] >= (peace ? monster.calm : monster.hp)
-    const next = { ...run, hits, hp: ok ? run.hp : run.hp - monster.damage,
+    const next = { ...run, hits, hp: ok ? run.hp : run.hp - Math.max(1, monster.damage - fx(traits, 'armor')),
       history: [...run.history, { action: verdict.action, ok }] }
     if (beaten) Object.assign(next, {
       favors: run.favors + (peace ? 1 : 0),
       reward: run.i + 1 < run.order.length ? offer(run.items) : null, i: run.i + 1, hits: noHits, history: [],
       spared: run.spared + (peace ? 1 : 0), slain: run.slain + (peace ? 0 : 1),
-      hp: Math.min(PLAYER_HP, next.hp + (peace ? 6 : 4)) })
+      hp: Math.min(maxHp, next.hp + Math.max(0, (peace ? 6 : 4) + fx(traits, 'heal'))) })
     const outcome = beaten ? ` ${monster.name} ${peace ? 'deixa você passar.' : 'foi derrotado.'}` : ''
     const text = (ok ? verdict.success : verdict.failure) + (ok ? ` (-${gained})` : '') + outcome
     setGame({ run: next, verdict: null, result: { die, ok, beaten, text } })
@@ -80,7 +84,7 @@ export default function App() {
 
   return (
     <main>
-      <header><span>Vida {Math.max(0, run.hp)}/{PLAYER_HP}</span>
+      <header><span>Vida {Math.max(0, run.hp)}/{maxHp}</span>
         <span>Combate {Math.min(run.i + 1, run.order.length)}/{run.order.length}</span></header>
       {result && (
         <section className="result" aria-live="polite">
@@ -90,12 +94,8 @@ export default function App() {
       )}
       {!run.cls ? (
         <>
-          <h1>Quem é você?</h1>
-          {CLASSES.map((c) => (
-            <button key={c.name} onClick={() => patch({ cls: c.name, items: [c.item] })}>
-              {c.name}: {c.item}, {c.info}
-            </button>
-          ))}
+          <Creator onPlay={(char) => patch({ char, cls: `${char.name} (${names(char.traits).join(', ')})`,
+            items: startItems(char.traits), hp: PLAYER_HP + fx(char.traits, 'hp') })} />
         </>
       ) : run.reward && !dead ? (
         <>
@@ -113,9 +113,9 @@ export default function App() {
       ) : (
         <>
           <h1>{monster.name}</h1>
-          <Arena monster={monster} result={result} />
+          <Arena monster={monster} result={result} look={run.char.look} />
           <p>{monster.look}</p>
-          <p>{run.cls}. Mochila: {run.items.join(', ')}.</p>
+          <p>{run.cls}. Mochila: {run.items.join(', ') || 'vazia'}.</p>
           {hostility(run) > 0 && <p>Sua fama de matador assusta: dificuldade +{hostility(run)}.</p>}
           {[['Calma', monster.calm, run.hits.pacifica], ['Vida', monster.hp, run.hits.ofensiva]].map(([name, max, got]) => (
             <label key={name}>
