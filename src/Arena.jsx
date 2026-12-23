@@ -42,7 +42,7 @@ export function Arena({ monster, result }) {
   return (
     <div className="arena" key={result ? result.text + result.die : 'start'}>
       <Sprite rows={HERO} label="Seu avatar" hit={result && !result.ok} />
-      <Sprite rows={MONSTERS[monster.name]} label={monster.name} hit={result?.ok && !result.beaten} />
+      <Sprite rows={monster.sprite || MONSTERS[monster.name]} label={monster.name} hit={result?.ok && !result.beaten} />
     </div>
   )
 }

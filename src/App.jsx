@@ -1,30 +1,46 @@
-import { useState } from 'react'
-import { MONSTERS, PLAYER_HP, points, sanitize, rollD20, isSuccess } from './rules'
+import { useEffect, useState } from 'react'
+import { PLAYER_HP, sanitize, rollD20, isSuccess, points } from './rules'
+import { byName, newOrder } from './monsters'
 import { judge } from './master'
 import { Arena, Dice } from './Arena'
 
 const load = (k, d) => { try { return localStorage.getItem(k) || d } catch { return d } }
-const save = (k, v) => { try { localStorage.setItem(k, v) } catch { } }
-const start = { i: 0, hp: PLAYER_HP, hits: { pacifica: 0, ofensiva: 0 }, history: [], spared: 0, slain: 0 }
+const save = (k, v) => { try { localStorage.setItem(k, v) } catch {} }
+const noHits = { pacifica: 0, ofensiva: 0 }
+const fresh = () => ({ run: { order: newOrder(), i: 0, hp: PLAYER_HP, hits: noHits, history: [], spared: 0, slain: 0 },
+  verdict: null, result: null })
+const restore = () => {
+  try {
+    const s = JSON.parse(load('run', ''))
+    if (s.run.order.every(byName)) return s
+  } catch {}
+  return fresh()
+}
 
 export default function App() {
-  const [run, setRun] = useState(start)
+  const [game, setGame] = useState(restore)
+  const { run, verdict, result } = game
   const [action, setAction] = useState('')
-  const [verdict, setVerdict] = useState(null)
-  const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [key, setKey] = useState(() => load('key', ''))
   const [model, setModel] = useState(() => load('model', 'gemini-flash-latest'))
 
-  const monster = MONSTERS[run.i]
+  // salva tudo, inclusive o julgamento pendente
+  useEffect(() => save('run', JSON.stringify(game)), [game])
+
+  const monster = byName(run.order[run.i])
   const dead = run.hp <= 0
   const won = !monster
 
+  const restart = () => { setGame(fresh()); setAction(''); setError('') }
+
   async function send() {
-    setBusy(true); setError(''); setResult(null)
+    setBusy(true); setError('')
     try {
-      setVerdict(sanitize(await judge({ key, model, monster, action, history: run.history })))
+      const { sprite, ...info } = monster
+      const v = sanitize(await judge({ key, model, monster: info, action, history: run.history }))
+      setGame((g) => ({ ...g, verdict: { ...v, action }, result: null }))
     } catch (e) { setError(e.message) }
     setBusy(false)
   }
@@ -32,31 +48,26 @@ export default function App() {
   function roll() {
     const die = rollD20()
     const ok = isSuccess(die, verdict)
-    const hits = { ...run.hits }
     const gained = ok ? points(die, verdict) : 0
+    const hits = { ...run.hits }
     hits[verdict.approach] += gained
-    const goal = verdict.approach === 'pacifica' ? monster.calm : monster.hp
-    const beaten = hits[verdict.approach] >= goal
-    const next = {
-      ...run, hits, hp: ok ? run.hp : run.hp - monster.damage,
-      history: [...run.history, { action, ok }]
-    }
-    if (beaten) {
-      const peace = verdict.approach === 'pacifica'
-      Object.assign(next, {
-        i: run.i + 1, hits: start.hits, history: [],
-        spared: run.spared + (peace ? 1 : 0), slain: run.slain + (peace ? 0 : 1),
-        hp: peace ? Math.min(PLAYER_HP, next.hp + 4) : next.hp
-      })
-    }
-    const outcome = beaten ? ` ${monster.name} ${verdict.approach === 'pacifica' ? 'deixa você passar.' : 'foi derrotado.'}` : ''
-    setResult({ die, ok, beaten, text: (ok ? verdict.success : verdict.failure) + (ok ? ` (-${gained})` : '') + outcome })
-    setRun(next); setVerdict(null); setAction('')
+    const peace = verdict.approach === 'pacifica'
+    const beaten = hits[verdict.approach] >= (peace ? monster.calm : monster.hp)
+    const next = { ...run, hits, hp: ok ? run.hp : run.hp - monster.damage,
+      history: [...run.history, { action: verdict.action, ok }] }
+    if (beaten) Object.assign(next, { i: run.i + 1, hits: noHits, history: [],
+      spared: run.spared + (peace ? 1 : 0), slain: run.slain + (peace ? 0 : 1),
+      hp: Math.min(PLAYER_HP, next.hp + (peace ? 6 : 4)) })
+    const outcome = beaten ? ` ${monster.name} ${peace ? 'deixa você passar.' : 'foi derrotado.'}` : ''
+    const text = (ok ? verdict.success : verdict.failure) + (ok ? ` (-${gained})` : '') + outcome
+    setGame({ run: next, verdict: null, result: { die, ok, beaten, text } })
+    setAction('')
   }
 
   return (
     <main>
-      <header><span>Vida {Math.max(0, run.hp)}/{PLAYER_HP}</span><span>Poupados {run.spared}, abatidos {run.slain}</span></header>
+      <header><span>Vida {Math.max(0, run.hp)}/{PLAYER_HP}</span>
+        <span>Combate {Math.min(run.i + 1, run.order.length)}/{run.order.length}</span></header>
       {result && (
         <section className="result" aria-live="polite">
           <div className={`die ${result.ok ? 'ok' : 'bad'}`}>{result.die}</div>
@@ -66,7 +77,8 @@ export default function App() {
       {dead || won ? (
         <>
           <h1>{dead ? 'Você caiu na masmorra' : 'Você atravessou a masmorra'}</h1>
-          <button onClick={() => { setRun(start); setResult(null) }}>Nova run</button>
+          <p>Poupados {run.spared}, abatidos {run.slain}.</p>
+          <button onClick={restart}>Nova run</button>
         </>
       ) : (
         <>
@@ -100,6 +112,7 @@ export default function App() {
         <input id="k" type="password" value={key} onChange={(e) => { setKey(e.target.value.trim()); save('key', e.target.value.trim()) }} />
         <label htmlFor="m">Modelo</label>
         <input id="m" value={model} onChange={(e) => { setModel(e.target.value.trim()); save('model', e.target.value.trim()) }} />
+        <button onClick={restart}>Abandonar run</button>
       </details>
     </main>
   )
