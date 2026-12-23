@@ -1,1 +1,13 @@
-{"name":"Masmorra d20","short_name":"Masmorra","start_url":"./","display":"standalone","background_color":"#1d2b2a","theme_color":"#1d2b2a"}
+{
+  "name": "Masmorra d20",
+  "short_name": "Masmorra",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1d2b2a",
+  "theme_color": "#1d2b2a",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
