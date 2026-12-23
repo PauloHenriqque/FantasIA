@@ -1,0 +1,9 @@
+.arena { display:flex; justify-content:space-between; align-items:flex-end; padding:1rem; border-radius:6px;
+  background:linear-gradient(#141d24 70%, #4a3f35 70%); }
+.sprite { width:40%; max-width:9rem; animation:idle 1s steps(2) infinite; }
+.sprite.hit { animation:hit .4s steps(4) 2; }
+.die.spinning { opacity:1; animation:spin .35s linear infinite; }
+@keyframes idle { 50% { transform:translateY(-3px); } }
+@keyframes hit { 25% { transform:translateX(-8px); filter:brightness(2.5); } 75% { transform:translateX(8px); } }
+@keyframes spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sprite, .sprite.hit, .die.spinning { animation:none; } }

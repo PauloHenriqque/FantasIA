@@ -1,0 +1,15 @@
+:root { color-scheme: dark; --bg:#1d2b2a; --ink:#e8e4d0; --stone:#31443f; --gold:#e0b04a; --bad:#c8574d; }
+body { margin:0; background:var(--bg); color:var(--ink); font:1.05rem/1.55 Georgia, serif; }
+main { max-width:30rem; margin:auto; padding:1rem; display:grid; gap:.8rem; }
+header { display:flex; justify-content:space-between; border-bottom:2px solid var(--stone); }
+h1, p { margin:0; } h1 { font-size:1.7rem; }
+textarea, input, button { font:inherit; color:inherit; background:var(--stone); border:0; border-radius:4px; padding:.7rem; width:100%; box-sizing:border-box; }
+button { background:var(--gold); color:var(--bg); font-weight:bold; }
+button:disabled { opacity:.5; }
+.result { display:flex; gap:1rem; align-items:center; }
+.die { flex:none; width:4.5rem; height:5rem; display:grid; place-items:center; font-size:1.5rem; font-weight:bold; color:var(--bg);
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%); }
+.die.ok, .die.roll { background:var(--gold); } .die.bad { background:var(--bad); }
+.die.roll { margin:auto; width:7rem; height:8rem; }
+details { margin-top:2rem; } details input { margin-bottom:.6rem; }
+:focus-visible { outline:3px solid var(--ink); }
